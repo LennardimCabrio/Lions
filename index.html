@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ANKLEBREAKER '26 — 1v1 Indie Streetball</title>
+  <meta
+    name="description"
+    content="Stylisches 1v1 Indie Streetball-Spiel im Browser: 2K-Feeling, Pro-Stick-Moves, Dunks, Blocks, Locker Room und eskalierende Anklebreaker gegen die Bot-KI."
+  />
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='29' fill='%23ff6b35' stroke='%23161412' stroke-width='4'/%3E%3Cpath d='M3 32h58M32 3v58M12 12c10 10 10 30 0 40M52 12c-10 10-10 30 0 40' fill='none' stroke='%23161412' stroke-width='3.5'/%3E%3C/svg%3E"
+  />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,700;1,800&family=Chakra+Petch:wght@600;700&family=Inter:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="app-root">
+    <!-- Full-viewport 3D Canvas Host -->
+    <div id="game-container" aria-label="3D Streetball Spielfeld"></div>
+
+    <!-- Screen Flash Overlay (Buzzer / Anklebreaker / Green) -->
+    <div id="screen-flash" aria-hidden="true"></div>
+
+    <!-- Top-Right Persistent Utility Bar (Always Accessible) -->
+    <div id="utility-bar">
+      <button id="btn-mute" class="util-btn" type="button" title="Ton umschalten (M)" aria-label="Ton umschalten">
+        <span id="mute-icon" aria-hidden="true">🔊</span>
+        <span id="mute-label">TON</span>
+      </button>
+      <button id="btn-pause" class="util-btn hidden" type="button" title="Pause (Esc / Start)" aria-label="Pause">
+        <span aria-hidden="true">⏸</span>
+        <span>PAUSE</span>
+      </button>
+    </div>
+
+    <!-- Live Match HUD -->
+    <div id="hud-layer" class="hidden" aria-live="polite">
+      <!-- Top-Center Broadcast Scoreboard -->
+      <header id="scoreboard-wrap">
+        <div id="scoreboard" class="scoreboard">
+          <div id="score-side-player" class="score-side">
+            <div class="team-badge">
+              <span id="swatch-player" class="jersey-swatch"></span>
+              <div class="team-meta">
+                <span class="team-tag">DU</span>
+                <span id="name-player" class="team-name">BALLER</span>
+              </div>
+              <span id="fire-player" class="fire-badge hidden" title="On Fire!">🔥</span>
+            </div>
+            <div class="score-digit-wrap">
+              <span id="poss-player" class="poss-dot hidden" title="Ballbesitz"></span>
+              <span id="score-player" class="score-digit">0</span>
+            </div>
+          </div>
+
+          <div class="score-center">
+            <div id="target-badge" class="target-badge">TO 11</div>
+            <div id="shot-clock-box" class="shot-clock-box">
+              <span class="clock-label">SHOT</span>
+              <span id="shot-clock" class="shot-clock">14</span>
+            </div>
+            <div id="match-mode-sub" class="match-sub">WIN BY 2</div>
+          </div>
+
+          <div id="score-side-bot" class="score-side right">
+            <div class="score-digit-wrap">
+              <span id="score-bot" class="score-digit">0</span>
+              <span id="poss-bot" class="poss-dot hidden" title="Ballbesitz"></span>
+            </div>
+            <div class="team-badge right">
+              <span id="fire-bot" class="fire-badge hidden" title="On Fire!">🔥</span>
+              <div class="team-meta right">
+                <span id="diff-bot-tag" class="team-tag">STREET</span>
+                <span id="name-bot" class="team-name">BOT</span>
+              </div>
+              <span id="swatch-bot" class="jersey-swatch"></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Takeover Progress Bars -->
+        <div class="takeover-row">
+          <div class="takeover-track" title="Takeover-Fortschritt">
+            <div id="takeover-player-fill" class="takeover-fill player"></div>
+            <span id="takeover-player-label" class="takeover-label">TAKEOVER 0%</span>
+          </div>
+          <div class="takeover-track right" title="Bot Takeover">
+            <div id="takeover-bot-fill" class="takeover-fill bot"></div>
+            <span id="takeover-bot-label" class="takeover-label">0%</span>
+          </div>
+        </div>
+
+        <!-- Clear-Rule Warning Banner -->
+        <div id="clear-banner" class="clear-banner hidden">
+          CLEAR! HINTER DIE 3ER-LINIE
+        </div>
+      </header>
+
+      <!-- Center-Upper Animated Event Banner -->
+      <div id="event-banner" class="event-banner hidden">
+        <span id="event-banner-text">ANKLEBREAKER!</span>
+        <span id="event-banner-sub" class="event-banner-sub"></span>
+      </div>
+
+      <!-- Check-Ball Quick Prompt -->
+      <div id="check-ball-banner" class="check-ball-banner hidden">
+        <span class="cb-title">CHECK BALL</span>
+        <span id="cb-hint" class="cb-hint">A / Leertaste zum Starten</span>
+      </div>
+
+      <!-- World-Projected Curved SVG Shot Meter -->
+      <div id="shot-meter-wrap" class="shot-meter-wrap hidden" aria-hidden="true">
+        <svg id="shot-meter-svg" viewBox="0 0 110 130" width="94" height="112">
+          <defs>
+            <linearGradient id="meterFillGrad" x1="0%" y1="100%" x2="0%" y2="0%">
+              <stop offset="0%" stop-color="#ff9e2c" />
+              <stop offset="65%" stop-color="#ffe169" />
+              <stop offset="100%" stop-color="#ff5e3a" />
+            </linearGradient>
+          </defs>
+          <!-- Track Arc -->
+          <path
+            d="M 24 114 A 72 72 0 0 1 24 16"
+            fill="none"
+            stroke="rgba(16, 18, 22, 0.82)"
+            stroke-width="16"
+            stroke-linecap="round"
+          />
+          <path
+            d="M 24 114 A 72 72 0 0 1 24 16"
+            fill="none"
+            stroke="rgba(255, 247, 235, 0.16)"
+            stroke-width="11"
+            stroke-linecap="round"
+          />
+          <!-- Fill Progress Arc -->
+          <path
+            id="meter-fill-arc"
+            d="M 24 114 A 72 72 0 0 1 24 16"
+            fill="none"
+            stroke="url(#meterFillGrad)"
+            stroke-width="10"
+            stroke-linecap="round"
+          />
+          <!-- Green Window Zone -->
+          <path
+            id="meter-green-arc"
+            d="M 24 114 A 72 72 0 0 1 24 16"
+            fill="none"
+            stroke="#22e584"
+            stroke-width="13"
+            stroke-linecap="butt"
+          />
+          <!-- Sweet-Spot Center Tick -->
+          <line id="meter-tick" x1="14" y1="36" x2="35" y2="36" stroke="#fff7eb" stroke-width="2.5" />
+          <!-- Current Indicator Dot -->
+          <circle id="meter-dot" cx="24" cy="114" r="6" fill="#fff7eb" stroke="#14161b" stroke-width="2.2" />
+        </svg>
+        <div id="shot-contest-inline" class="shot-contest-inline hidden">WIDE OPEN</div>
+      </div>
+
+      <!-- Shot Feedback & Contest Badges -->
+      <div id="shot-feedback-wrap" class="shot-feedback-wrap">
+        <div id="shot-feedback" class="shot-feedback hidden">GREEN!</div>
+        <div id="contest-badge" class="contest-badge hidden">45% CONTESTED</div>
+      </div>
+
+      <!-- Floating +2 / +3 / Meme Popups Container -->
+      <div id="floating-popups" aria-hidden="true"></div>
+
+      <!-- Bottom-Left Context-Sensitive Control Prompts -->
+      <div id="controls-bar" class="controls-bar">
+        <div id="controller-pill" class="controller-pill">
+          <span id="controller-dot" class="ctrl-dot"></span>
+          <span id="controller-status-text">TASTATUR</span>
+        </div>
+        <div id="controls-list" class="controls-list"></div>
+      </div>
+
+      <!-- Bottom-Right Compact Player Vitals (Stamina / Balance / Phase) -->
+      <div id="player-vitals" class="player-vitals">
+        <div id="phase-pill" class="phase-pill offense">OFFENSE</div>
+        <div class="vital-row">
+          <span class="vital-label">AUSDAUER</span>
+          <div class="vital-track">
+            <div id="stamina-fill" class="vital-fill stamina"></div>
+          </div>
+        </div>
+        <div class="vital-row">
+          <span class="vital-label">BALANCE</span>
+          <div class="vital-track">
+            <div id="balance-fill" class="vital-fill balance"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main Menu Screen -->
+    <section id="menu-screen" class="overlay-screen">
+      <div class="menu-layout">
+        <div class="menu-hero">
+          <p class="hero-kicker">1V1 INDIE STREETBALL · NUR GEGEN BOT</p>
+          <h1 class="hero-title">ANKLEBREAKER <span class="year-accent">'26</span></h1>
+          <p class="hero-sub">2K-Feeling, Pro-Stick-Moves, fette Dunks und kompromisslose Knöchel-Bruch-Physik direkt im Browser.</p>
+
+          <div id="menu-controller-banner" class="controller-banner">
+            <span class="ctrl-icon" aria-hidden="true">🎮</span>
+            <span id="menu-controller-text">Drücke eine Taste auf dem Controller (oder nutze Tastatur)</span>
+          </div>
+
+          <div class="menu-primary-actions">
+            <button id="btn-play" class="btn btn-primary" type="button" data-nav="true">
+              1v1 SPIELEN
+            </button>
+            <button id="btn-locker" class="btn btn-secondary" type="button" data-nav="true">
+              LOCKER ROOM
+            </button>
+          </div>
+
+          <div class="match-config">
+            <div class="config-group">
+              <span class="config-label">ZIELPUNKTE</span>
+              <div class="seg-group" role="group" aria-label="Zielpunkte">
+                <button id="opt-target-11" class="seg-btn active" type="button" data-target="11" data-nav="true">11</button>
+                <button id="opt-target-21" class="seg-btn" type="button" data-target="21" data-nav="true">21</button>
+              </div>
+            </div>
+            <div class="config-group">
+              <span class="config-label">WIN BY 2</span>
+              <button id="opt-winby2" class="toggle-btn active" type="button" aria-pressed="true" data-nav="true">
+                <span class="toggle-knob"></span>
+                <span id="opt-winby2-label">AN</span>
+              </button>
+            </div>
+            <div class="config-group">
+              <span class="config-label">BOT-STUFE</span>
+              <div class="seg-group" role="group" aria-label="Bot Schwierigkeit">
+                <button id="opt-diff-rookie" class="seg-btn" type="button" data-diff="rookie" data-nav="true">Rookie</button>
+                <button id="opt-diff-street" class="seg-btn active" type="button" data-diff="street" data-nav="true">Street</button>
+                <button id="opt-diff-tryhard" class="seg-btn" type="button" data-diff="tryhard" data-nav="true">Tryhard</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <aside class="controls-card">
+          <h2>STEUERUNG</h2>
+          <div class="ctrl-columns">
+            <div class="ctrl-col">
+              <h3>CONTROLLER (XBOX / PS)</h3>
+              <dl class="ctrl-dl">
+                <dt>L-Stick</dt><dd>Bewegung (mit Momentum)</dd>
+                <dt>R-Stick</dt><dd>Pro-Stick: Cross / Stepback / Spin / Dunk</dd>
+                <dt>RT / R2</dt><dd>Sprint (+ Zone = Dunk!)</dd>
+                <dt>LT / L2</dt><dd>Defense Clamps (tiefe Stance)</dd>
+                <dt>X / □</dt><dd>Wurf halten / Tap Fake / Def: Steal</dd>
+                <dt>Y / △</dt><dd>Block-Sprung (Defense)</dd>
+                <dt>A / ✕</dt><dd>Check-Ball / Schnell aufstehen</dd>
+                <dt>Start</dt><dd>Pause</dd>
+              </dl>
+            </div>
+            <div class="ctrl-col">
+              <h3>TASTATUR-FALLBACK</h3>
+              <dl class="ctrl-dl">
+                <dt>WASD</dt><dd>Bewegung</dd>
+                <dt>Shift</dt><dd>Sprint</dd>
+                <dt>Leertaste</dt><dd>Wurf / Block / Check-Ball</dd>
+                <dt>E</dt><dd>Crossover / Steal</dd>
+                <dt>Q</dt><dd>Stepback / Def. Stance</dd>
+                <dt>F</dt><dd>Spin / Pump-Fake / Contest</dd>
+                <dt>M / Esc</dt><dd>Mute / Pause</dd>
+              </dl>
+            </div>
+          </div>
+          <p class="ctrl-tip">Tipp: Im Drive mit <strong>Sprint + Wurf</strong> (oder Pro-Stick hoch) zündest du Tomahawk, Windmill, Power Slam & 360° Dunks!</p>
+        </aside>
+      </div>
+    </section>
+
+    <!-- Locker Room Customization Overlay (Split Screen over Live 3D Turntable) -->
+    <section id="locker-screen" class="overlay-screen locker-overlay hidden">
+      <div class="locker-preview-hint">
+        <span>Ziehen oder Rechter Stick zum Drehen</span>
+      </div>
+      <aside class="locker-panel">
+        <div class="locker-header">
+          <div>
+            <p class="locker-kicker">SPIELER-EDITOR</p>
+            <h2>LOCKER ROOM</h2>
+          </div>
+          <button id="btn-locker-random" class="btn btn-small" type="button">Zufällig</button>
+        </div>
+
+        <nav class="locker-tabs" role="tablist" aria-label="Editor Kategorien">
+          <button class="tab-btn active" type="button" role="tab" data-tab="look">Aussehen</button>
+          <button class="tab-btn" type="button" role="tab" data-tab="jersey">Trikot</button>
+          <button class="tab-btn" type="button" role="tab" data-tab="ball">Ball & Trail</button>
+          <button class="tab-btn" type="button" role="tab" data-tab="fx">Green-FX</button>
+          <button class="tab-btn" type="button" role="tab" data-tab="bot">Bot</button>
+        </nav>
+
+        <div id="locker-tab-body" class="locker-tab-body"></div>
+
+        <div class="locker-footer">
+          <button id="btn-locker-play" class="btn btn-primary" type="button">SPEICHERN & SPIELEN</button>
+          <button id="btn-locker-back" class="btn btn-secondary" type="button">ZURÜCK</button>
+        </div>
+      </aside>
+    </section>
+
+    <!-- Pause Screen -->
+    <section id="pause-screen" class="overlay-screen modal-backdrop hidden">
+      <div class="modal-card">
+        <p class="modal-kicker">SPIEL PAUSIERT</p>
+        <h2>TIME OUT</h2>
+        <div class="modal-actions">
+          <button id="btn-resume" class="btn btn-primary" type="button">WEITERSPIELEN</button>
+          <button id="btn-restart" class="btn btn-secondary" type="button">NEUSTART</button>
+          <button id="btn-pause-locker" class="btn btn-secondary" type="button">LOCKER ROOM</button>
+          <button id="btn-pause-menu" class="btn btn-ghost" type="button">HAUPTMENÜ</button>
+        </div>
+        <div class="mini-legend">
+          <span><strong>X / □ / Space</strong> Wurf & Block</span>
+          <span><strong>R-Stick / E-Q-F</strong> Moves</span>
+          <span><strong>RT / Shift</strong> Sprint</span>
+          <span><strong>M</strong> Ton</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Game Over / Match Stats Screen -->
+    <section id="gameover-screen" class="overlay-screen modal-backdrop hidden">
+      <div class="modal-card gameover-card">
+        <p id="go-kicker" class="modal-kicker">MATCH BEENDET</p>
+        <h2 id="go-title">DU GEWINNST!</h2>
+        <div class="go-scoreline">
+          <div class="go-team">
+            <span id="go-player-name" class="go-name">BALLER</span>
+            <span id="go-player-score" class="go-score">11</span>
+          </div>
+          <span class="go-dash">—</span>
+          <div class="go-team">
+            <span id="go-bot-score" class="go-score">7</span>
+            <span id="go-bot-name" class="go-name">STREET BOT</span>
+          </div>
+        </div>
+
+        <table class="stats-table" aria-label="Match-Statistiken">
+          <thead>
+            <tr>
+              <th>DU</th>
+              <th>STATISTIK</th>
+              <th>BOT</th>
+            </tr>
+          </thead>
+          <tbody id="go-stats-body"></tbody>
+        </table>
+
+        <div class="modal-actions row">
+          <button id="btn-rematch" class="btn btn-primary" type="button">REMATCH</button>
+          <button id="btn-go-locker" class="btn btn-secondary" type="button">LOCKER ROOM</button>
+          <button id="btn-go-menu" class="btn btn-ghost" type="button">HAUPTMENÜ</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
